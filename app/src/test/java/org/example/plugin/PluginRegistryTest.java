@@ -73,8 +73,5 @@ class PluginRegistryTest {
     void stubPluginsThrowUnsupportedOperationException() {
         HashPlugin hash = registry.selectHashPlugin("BLAKE3");
         assertThrows(UnsupportedOperationException.class, () -> hash.hash(new byte[0]));
-
-        SignaturePlugin sig = registry.selectSignaturePlugin("pdf");
-        assertThrows(UnsupportedOperationException.class, () -> sig.verify(new byte[0], "file:///key.pem"));
     }
 }

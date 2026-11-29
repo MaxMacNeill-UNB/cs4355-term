@@ -25,6 +25,9 @@ dependencies {
     implementation libs.guava
     implementation libs.jackson.databind
     implementation libs.jackson.dataformat.yaml
+    implementation libs.pdfbox
+    implementation libs.bcprov
+    implementation libs.bcpkix
 }
 
 // Apply a specific Java toolchain to ease working on different environments.
