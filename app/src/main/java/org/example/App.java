@@ -9,6 +9,7 @@ import org.example.monitor.AlertLogger;
 import org.example.monitor.FileMonitor;
 import org.example.monitor.HashStore;
 import org.example.plugin.PluginRegistry;
+import org.example.plugin.hash.BaseHash;
 
 import java.nio.file.Path;
 
@@ -17,18 +18,45 @@ public class App {
         return "Hello World!";
     }
 
+    /**
+    * commands to run:
+    * ./gradlew run -q --args="test-targets.yml" (Scans)
+    * ./gradlew run -q --args="test-targets.yml --update-basehash" (Saves new base hash)
+    */
     public static void main(String[] args) throws Exception{
-        if (args.length < 1){
-            System.out.println("Usage: ./gradlew run --args=\"<config.yml>\"");
+        String configPath = null;
+        boolean update = false;
+
+        for (String arg : args){
+            if (arg.equals("--update-basehash")){
+                update = true;
+            } 
+            else{
+                configPath = arg;
+            }
+        }
+
+        if (configPath == null){
+            System.out.println("Usage: <config.yml> [--update-basehash]");
             return;
         }
 
-        MonitorTarget[] targets = new ConfigParser().parse(Path.of(args[0]));
+        MonitorTarget[] targets = new ConfigParser().parse(Path.of(configPath));
 
-        FileMonitor monitor = new FileMonitor(PluginRegistry.withDefaults(), new HashStore(Path.of("hashes.json")), new AlertLogger(Path.of("alerts.log")));
+        PluginRegistry registry = PluginRegistry.withDefaults();
+        HashStore store = new HashStore(Path.of("hashes.json"));
 
-        for (MonitorTarget target : targets){
-            monitor.check(target);
+        if (update){
+            BaseHash baseHash = new BaseHash(registry, store);
+            for (MonitorTarget target : targets){
+                baseHash.update(target);
+            }
+        } 
+        else{
+            FileMonitor monitor = new FileMonitor(registry, store, new AlertLogger(Path.of("alerts.log")));
+            for (MonitorTarget target : targets){
+                monitor.check(target);
+            }
         }
     }
 }

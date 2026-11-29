@@ -10,18 +10,16 @@ import java.io.IOException;
 import java.util.List;
 import java.util.Map;
 import java.util.TreeMap;
-import java.util.Scanner;
 
 /**
- * checks a target, finds its files, hashes them, compares with the saved hashes,
- * raises alerts for anything new/changed/deleted, then saves the new hashes.
+ * checks a target's files to the saved base hash and alerts on every difference
+ * raises alerts for anything new/changed/deleted
  */
 public class FileMonitor{
 
     private final PluginRegistry registry;
     private final HashStore store;
     private final AlertLogger alerts;
-    private final Scanner in = new Scanner(System.in);
 
     public FileMonitor(PluginRegistry registry, HashStore store, AlertLogger alerts){
         this.registry = registry;
@@ -53,7 +51,7 @@ public class FileMonitor{
         int changes = 0;
 
         if (saved == null){
-            System.out.println("[" + id + "] Baseline saved for " + now.size() + " files.");
+            System.out.println("[" + id + "] Base Hash saved for " + now.size() + " files.");
         } 
         else{
             for (Map.Entry<String, String> f : now.entrySet()){
@@ -81,18 +79,6 @@ public class FileMonitor{
         if (saved == null){
             store.save(id, now);
         } 
-        else if (changes > 0 && askAccept(id)){
-            store.save(id, now);
-            System.out.println("[" + id + "] Baseline updated.");
-        } 
-        else if (changes > 0){
-            System.out.println("[" + id + "] Baseline NOT updated. These changes will alert again next run.");
-        }
         return changes;
-    }
-
-    private boolean askAccept(String id){
-        System.out.print("[" + id + "] Are these changes intentional? Save as the new baseline? (y/n): ");
-        return in.hasNextLine() && in.nextLine().trim().equalsIgnoreCase("y");
     }
 }
