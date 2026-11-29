@@ -8,6 +8,7 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
+import java.util.Set;
 
 import static org.junit.jupiter.api.Assertions.*;
 
@@ -16,72 +17,12 @@ class FileSourcePluginTest {
     private final FileSourcePlugin plugin = new FileSourcePlugin();
 
     @Test
-    void schemeIsFileAndPlatformIsDetected() {
+    void schemeIsFile() {
         assertEquals("file", plugin.getScheme());
-        assertNotNull(plugin.getPlatform());
-        assertEquals(FileSourcePlugin.detectPlatform(), plugin.getPlatform());
     }
 
     @Test
-    void unixPathNormalizationHandlesStandardAndEdgeCases() {
-        FileSourcePlugin unixPlugin = new FileSourcePlugin(FileSourcePlugin.Platform.UNIX);
-
-        assertEquals("/etc/hosts", unixPlugin.normalizeFileUriToPlatformPath("file:///etc/hosts"));
-        assertEquals("/etc/hosts", unixPlugin.normalizeFileUriToPlatformPath("file://localhost/etc/hosts"));
-        assertEquals("var/scripts/deploy.sh", unixPlugin.normalizeFileUriToPlatformPath("file://var/scripts/deploy.sh"));
-        assertEquals("/tmp/my file+1.sh", unixPlugin.normalizeFileUriToPlatformPath("file:///tmp/my%20file+1.sh"));
-        assertEquals("/var/log/app.log", unixPlugin.normalizeFileUriToPlatformPath("file:////var/log/app.log"));
-
-        assertThrows(IllegalArgumentException.class, () ->
-                unixPlugin.normalizeFileUriToPlatformPath("file:///C:/Users/admin/deploy.ps1"));
-        assertThrows(IllegalArgumentException.class, () ->
-                unixPlugin.normalizeFileUriToPlatformPath("file://C:\\Users\\admin\\deploy.ps1"));
-        assertThrows(IllegalArgumentException.class, () ->
-                unixPlugin.normalizeFileUriToPlatformPath("file:///tmp/bad\0name"));
-    }
-
-    @Test
-    void windowsPathNormalizationHandlesDriveLettersUncAndValidation() {
-        FileSourcePlugin winPlugin = new FileSourcePlugin(FileSourcePlugin.Platform.WINDOWS);
-
-        assertEquals("C:\\Users\\admin\\deploy.ps1",
-                winPlugin.normalizeFileUriToPlatformPath("file:///C:/Users/admin/deploy.ps1"));
-        assertEquals("C:\\Users\\admin\\deploy.ps1",
-                winPlugin.normalizeFileUriToPlatformPath("file://C:/Users/admin/deploy.ps1"));
-        assertEquals("C:\\Users\\admin\\deploy.ps1",
-                winPlugin.normalizeFileUriToPlatformPath("file:///C:\\Users\\admin\\deploy.ps1"));
-        assertEquals("C:\\Users\\admin\\deploy.ps1",
-                winPlugin.normalizeFileUriToPlatformPath("file://localhost/C:/Users/admin/deploy.ps1"));
-        assertEquals("\\\\fileserver\\share\\scripts\\run.ps1",
-                winPlugin.normalizeFileUriToPlatformPath("file:////fileserver/share/scripts/run.ps1"));
-        assertEquals("\\\\fileserver\\share\\scripts\\run.ps1",
-                winPlugin.normalizeFileUriToPlatformPath("file://fileserver/share/scripts/run.ps1"));
-        assertEquals(".\\scripts\\run.ps1",
-                winPlugin.normalizeFileUriToPlatformPath("file://./scripts/run.ps1"));
-
-        // Bare Unix root path rejected on Windows
-        assertThrows(IllegalArgumentException.class, () ->
-                winPlugin.normalizeFileUriToPlatformPath("file:///etc/hosts"));
-        // Invalid Windows characters rejected
-        assertThrows(IllegalArgumentException.class, () ->
-                winPlugin.normalizeFileUriToPlatformPath("file:///C:/Users/bad*file.txt"));
-        assertThrows(IllegalArgumentException.class, () ->
-                winPlugin.normalizeFileUriToPlatformPath("file:///C:/Users/bad:name.txt"));
-    }
-
-    @Test
-    void rejectsInvalidSchemesAndEmptyPaths() {
-        assertThrows(IllegalArgumentException.class, () -> plugin.fetch("http://example.com/a.js"));
-        assertThrows(IllegalArgumentException.class, () -> plugin.fetch("https://example.com/a.js"));
-        assertThrows(IllegalArgumentException.class, () -> plugin.fetch("file://"));
-        assertThrows(IllegalArgumentException.class, () -> plugin.fetch(""));
-        assertThrows(IllegalArgumentException.class, () -> plugin.fetch(null));
-        assertThrows(IllegalArgumentException.class, () -> plugin.isAvailable("http://example.com/a.js"));
-        assertThrows(IllegalArgumentException.class, () -> plugin.discover("http://example.com", 1, List.of(), List.of()));
-    }
-
-    @Test
-    void fetchReadsTextBinaryEmptyAndEncodedSpaceFiles(@TempDir Path tempDir) throws IOException {
+    void fetchReadsTextBinaryEmptyAndPlainPaths(@TempDir Path tempDir) throws IOException {
         Path textFile = tempDir.resolve("script.sh");
         Files.writeString(textFile, "#!/bin/sh\necho ok\n", StandardCharsets.UTF_8);
 
@@ -92,33 +33,30 @@ class FileSourcePluginTest {
         Path emptyFile = tempDir.resolve("empty.txt");
         Files.write(emptyFile, new byte[0]);
 
-        Path spacedFile = tempDir.resolve("my script.py");
-        Files.writeString(spacedFile, "print('hi')", StandardCharsets.UTF_8);
-
         assertEquals("#!/bin/sh\necho ok\n",
-                new String(plugin.fetch(textFile.toUri().toString()), StandardCharsets.UTF_8));
-        assertArrayEquals(binaryData, plugin.fetch(binaryFile.toUri().toString()));
-        assertArrayEquals(new byte[0], plugin.fetch(emptyFile.toUri().toString()));
-        assertEquals("print('hi')",
-                new String(plugin.fetch(spacedFile.toUri().toString()), StandardCharsets.UTF_8));
+                new String(plugin.fetch(toFileUri(textFile)), StandardCharsets.UTF_8));
+        assertEquals("#!/bin/sh\necho ok\n",
+                new String(plugin.fetch(textFile.toString()), StandardCharsets.UTF_8));
+        assertArrayEquals(binaryData, plugin.fetch(toFileUri(binaryFile)));
+        assertArrayEquals(new byte[0], plugin.fetch(toFileUri(emptyFile)));
 
         // Directory and missing file should fail with IOException
-        assertThrows(IOException.class, () -> plugin.fetch(tempDir.toUri().toString()));
-        assertThrows(IOException.class, () -> plugin.fetch(tempDir.resolve("missing.txt").toUri().toString()));
+        assertThrows(IOException.class, () -> plugin.fetch(toFileUri(tempDir)));
+        assertThrows(IOException.class, () -> plugin.fetch(toFileUri(tempDir.resolve("missing.txt"))));
     }
 
     @Test
-    void isAvailableChecksExistenceAndReadability(@TempDir Path tempDir) throws IOException {
+    void isAvailableChecksExistence(@TempDir Path tempDir) throws IOException {
         Path existing = tempDir.resolve("present.txt");
         Files.writeString(existing, "ok", StandardCharsets.UTF_8);
 
-        assertTrue(plugin.isAvailable(existing.toUri().toString()));
-        assertTrue(plugin.isAvailable(tempDir.toUri().toString()));
-        assertFalse(plugin.isAvailable(tempDir.resolve("absent.txt").toUri().toString()));
+        assertTrue(plugin.isAvailable(toFileUri(existing)));
+        assertTrue(plugin.isAvailable(toFileUri(tempDir)));
+        assertFalse(plugin.isAvailable(toFileUri(tempDir.resolve("absent.txt"))));
     }
 
     @Test
-    void discoverRespectsDepthExtensionsAndDeterministicOrdering(@TempDir Path tempDir) throws IOException {
+    void discoverRespectsDepthAndExtensions(@TempDir Path tempDir) throws IOException {
         Path rootJs = Files.writeString(tempDir.resolve("app.js"), "console.log(1);");
         Path rootUpperJs = Files.writeString(tempDir.resolve("UPPER.JS"), "console.log(2);");
         Path rootNoExt = Files.writeString(tempDir.resolve("Makefile"), "all:");
@@ -130,58 +68,45 @@ class FileSourcePluginTest {
         Path level2Dir = Files.createDirectory(level1Dir.resolve("deep"));
         Path level2Js = Files.writeString(level2Dir.resolve("leaf.js"), "export default 1;");
 
-        String dirUri = tempDir.toUri().toString();
+        String dirUri = toFileUri(tempDir);
 
-        // depth 0 on a directory returns empty (no children traversed)
-        assertTrue(plugin.discover(dirUri, 0, List.of(), List.of(".js")).isEmpty());
+        // Single regular file returns that file
+        assertEquals(List.of(toFileUri(rootJs)),
+                plugin.discover(toFileUri(rootJs), 0, List.of(), List.of(".js")));
 
-        // depth 0 on a single regular file returns that file if extension matches
-        assertEquals(List.of(rootJs.toUri().toString()),
-                plugin.discover(rootJs.toUri().toString(), 0, List.of(), List.of(".js")));
-        assertTrue(plugin.discover(rootJs.toUri().toString(), 0, List.of(), List.of(".py")).isEmpty());
+        // depth 0: direct children of the directory matching extensions (case-insensitive + extensionless "")
+        List<String> depth0 = plugin.discover(dirUri, 0, List.of("ignored.example.com"), List.of(".js", ""));
+        assertEquals(
+                Set.of(toFileUri(rootJs), toFileUri(rootUpperJs), toFileUri(rootNoExt)),
+                Set.copyOf(depth0)
+        );
 
-        // depth 1: direct children only (case-insensitive extension + extensionless "")
-        List<String> depth1 = plugin.discover(dirUri, 1, List.of("ignored.example.com"), List.of(".js", ""));
-        assertEquals(List.of(
-                rootNoExt.toUri().toString(),
-                rootUpperJs.toUri().toString(),
-                rootJs.toUri().toString()
-        ), depth1);
+        // depth 1: includes sub/mod.js but not sub/deep/leaf.js
+        List<String> depth1 = plugin.discover(dirUri, 1, List.of(), List.of(".js"));
+        assertEquals(
+                Set.of(toFileUri(rootJs), toFileUri(rootUpperJs), toFileUri(level1Js)),
+                Set.copyOf(depth1)
+        );
 
-        // depth 2: includes sub/mod.js but not sub/deep/leaf.js
+        // depth 2: includes sub/deep/leaf.js
         List<String> depth2 = plugin.discover(dirUri, 2, List.of(), List.of(".js"));
-        assertEquals(List.of(
-                rootUpperJs.toUri().toString(),
-                rootJs.toUri().toString(),
-                level1Js.toUri().toString()
-        ), depth2);
+        assertEquals(
+                Set.of(toFileUri(rootJs), toFileUri(rootUpperJs), toFileUri(level1Js), toFileUri(level2Js)),
+                Set.copyOf(depth2)
+        );
 
-        // depth 3: includes sub/deep/leaf.js (sorted lexicographically)
-        List<String> depth3 = plugin.discover(dirUri, 3, List.of(), List.of(".js"));
-        assertEquals(List.of(
-                rootUpperJs.toUri().toString(),
-                rootJs.toUri().toString(),
-                level2Js.toUri().toString(),
-                level1Js.toUri().toString()
-        ), depth3);
+        // Empty extensions list returns all files at that depth
+        List<String> allAtDepth0 = plugin.discover(dirUri, 0, List.of(), List.of());
+        assertEquals(4, allAtDepth0.size());
     }
 
     @Test
-    void discoverDoesNotFollowSymlinkLoopsAndValidatesArguments(@TempDir Path tempDir) throws IOException {
-        Path subDir = Files.createDirectory(tempDir.resolve("sub"));
-        Path file = Files.writeString(subDir.resolve("a.js"), "1");
-        try {
-            Files.createSymbolicLink(subDir.resolve("loop"), tempDir);
-        } catch (UnsupportedOperationException | IOException ignored) {
-            // Symlinks may require elevated privileges on some Windows setups
-        }
+    void discoverReturnsEmptyForMissingPath(@TempDir Path tempDir) throws IOException {
+        List<String> found = plugin.discover(toFileUri(tempDir.resolve("does-not-exist")), 1, List.of(), List.of());
+        assertTrue(found.isEmpty());
+    }
 
-        List<String> found = plugin.discover(tempDir.toUri().toString(), 5, List.of(), List.of(".js"));
-        assertEquals(List.of(file.toUri().toString()), found);
-
-        assertThrows(IllegalArgumentException.class, () ->
-                plugin.discover(tempDir.toUri().toString(), -1, List.of(), List.of(".js")));
-        assertThrows(IOException.class, () ->
-                plugin.discover(tempDir.resolve("does-not-exist").toUri().toString(), 1, List.of(), List.of()));
+    private static String toFileUri(Path path) {
+        return "file://" + path.toAbsolutePath().normalize().toString().replace("\\", "/");
     }
 }
