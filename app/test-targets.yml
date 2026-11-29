@@ -17,4 +17,4 @@ targets:
     logging:
       mode: "last_only"
     crawl_settings:
-      depth: 1
+      depth: 0

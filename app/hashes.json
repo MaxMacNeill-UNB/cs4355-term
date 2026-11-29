@@ -1,4 +1,9 @@
 {
-  "script-folder" : { },
-  "single-file" : { }
+  "script-folder" : {
+    "file:///Users/ericsmith/Desktop/CS4355/cs4355-term/app/testdata/scripts/a.sh" : "914cefaded94d45f313fa21b0af05991c33df3566f4ca6814c3652f4b92b7c8c",
+    "file:///Users/ericsmith/Desktop/CS4355/cs4355-term/app/testdata/scripts/b.sh" : "256931e5627bfa46347df35ae1c25649073ce5630975d0cdf9d301d32836a118"
+  },
+  "single-file" : {
+    "file:///Users/ericsmith/Desktop/CS4355/cs4355-term/app/testdata/single.sh" : "84365082fa8b872bd7d8587955f961163ab269e5cf627a6876b2a05c087c9c1b"
+  }
 }
